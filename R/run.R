@@ -51,13 +51,35 @@ merge_by_number <- function(existing, updated) {
 # Download existing assets
 # ---------------------------------------------------------------------------
 
-cli_inform("Downloading existing assets from release...")
-open_prs        <- download_asset("open_prs.parquet")
-closed_prs      <- download_asset("closed_prs.parquet")
-open_issues     <- download_asset("open_issues.parquet")
-closed_issues   <- download_asset("closed_issues.parquet")
-issue_comments  <- download_asset("issue_comments.parquet")
-review_comments <- download_asset("review_comments.parquet")
+src <- source_release()
+cli_inform("Downloading existing assets from release {src$tag}...")
+
+# Tell the workflow which release the tables came from: it uploads to that
+# one last.
+if (nzchar(Sys.getenv("GITHUB_OUTPUT"))) {
+  cat("source=", src$tag, "\n", sep = "", file = Sys.getenv("GITHUB_OUTPUT"), append = TRUE)
+}
+
+# One table of the source release, or NULL when the release does not have
+# it. A table the release has but that does not download stops the run
+# rather than being built from scratch.
+existing_table <- function(filename) {
+  if (!filename %in% src$assets) {
+    return(NULL)
+  }
+  table <- download_asset(filename, src$tag)
+  if (is.null(table)) {
+    cli_abort("Release {src$tag} has {filename} but it could not be downloaded.")
+  }
+  table
+}
+
+open_prs        <- existing_table("open_prs.parquet")
+closed_prs      <- existing_table("closed_prs.parquet")
+open_issues     <- existing_table("open_issues.parquet")
+closed_issues   <- existing_table("closed_issues.parquet")
+issue_comments  <- existing_table("issue_comments.parquet")
+review_comments <- existing_table("review_comments.parquet")
 
 all_exist <- !is.null(open_prs) && !is.null(closed_prs) &&
              !is.null(open_issues) && !is.null(closed_issues)

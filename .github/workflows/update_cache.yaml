@@ -23,19 +23,41 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
 
-      - name: Ensure cache-latest release exists
+      - name: Ensure the releases exist
         run: |
           gh release view cache-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create cache-latest \
                  --repo "$GITHUB_REPOSITORY" \
                  --title "GitHub cache" \
                  --notes "Rolling snapshot of apache/arrow issues, PRs, and comments. Assets are replaced in place on each run."
+          gh release view cache-staging --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create cache-staging \
+                 --repo "$GITHUB_REPOSITORY" \
+                 --title "GitHub cache (second copy)" \
+                 --notes "A second copy of cache-latest, which the update workflow reads when an upload left cache-latest short of tables. Read cache-latest, not this." \
+                 --latest=false
 
       - name: Fetch data
+        id: fetch
         run: Rscript R/run.R
 
+      # --clobber deletes an asset before uploading its replacement, so an
+      # upload that fails leaves the release short of tables, and a run that
+      # finds a table missing fetches its whole history again. So there are
+      # two releases, written one after the other, and the one this run read
+      # its tables from, which has them all, is written last: it is not
+      # touched until the other one is whole.
       - name: Upload assets
+        env:
+          SOURCE: ${{ steps.fetch.outputs.source }}
         run: |
-          gh release upload cache-latest artifacts/*.parquet \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
+          if [ "$SOURCE" = cache-staging ]; then
+            order="cache-latest cache-staging"
+          else
+            order="cache-staging cache-latest"
+          fi
+          for tag in $order; do
+            gh release upload "$tag" artifacts/*.parquet \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          done

@@ -53,3 +53,10 @@ them to the `cache-latest` release with `gh release upload --clobber`.
 
 On each run, existing assets are downloaded first. Tables that already exist
 in the release are skipped — only new tables are built and uploaded.
+
+Every run also uploads the same files to a second release, `cache-staging`.
+Replacing an asset deletes it first, so an upload that fails leaves a
+release short of tables; the two releases are written one after the other,
+so one of them always has every table, and the next run reads from that one
+instead of fetching the missing tables' whole history again. Read
+`cache-latest`; `cache-staging` is only there for the workflow.
